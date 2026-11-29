@@ -61,6 +61,34 @@ nav button,.brand,.status{font-size:clamp(.75rem,1vw,1rem)}
 @media(max-width:680px){.math-step{grid-template-columns:1fr;gap:.22rem}.math-step .equation{font-size:clamp(1.2rem,5vw,1.85rem)}}
 @media(max-height:515px){.math-step{padding:.3rem .6rem}.math-step p{font-size:.87rem}}
 
+
+/* Warstwa ruchu i kolorów */
+:root{--bg:#171513;--ink:#fffaf3;--muted:#eee6da;--accent:#ffb482;--peach:#ffb482}
+#stage{background:radial-gradient(ellipse at 78% 36%,#39261d 0%,transparent 63%),#171513;isolation:isolate}
+#stage::before{display:block;z-index:-1;background-image:linear-gradient(#ffc9a514 1px,transparent 1px),linear-gradient(90deg,#ffc9a514 1px,transparent 1px);background-size:54px 54px;opacity:.48;mask-image:linear-gradient(100deg,transparent 20%,black);transform:translateY(calc(var(--frame,0) * -95px))}
+#stage::after{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(ellipse at calc(69% + var(--frame,0) * 17%) 62%,#dd7e5221,transparent 52%);pointer-events:none}
+h1,h2{font-family:Georgia,serif;font-weight:500;letter-spacing:-.045em}
+h1{font-size:clamp(3.4rem,8.1vw,9rem)}
+h2{position:relative;width:fit-content;padding-bottom:.15em}
+h2::after{content:"";position:absolute;left:0;bottom:0;width:min(68%,7em);height:2px;background:linear-gradient(90deg,var(--peach),#ffb48211);transform:scaleX(var(--underline,0));transform-origin:left}
+.eyebrow{color:var(--peach)}
+.hero-flow,.math-step,.editor{background:#211c19;border-color:#705043;box-shadow:0 16px 65px #0004}
+.hero-flow{position:relative;overflow:hidden}
+.hero-flow::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 28%,#ffe1bf16 49%,transparent 71%);transform:translateX(calc(-115% + var(--intro,0) * 235%))}
+.flow-values span:nth-child(odd){border-bottom:2px solid #ffb48280;padding-bottom:.08em}
+.flow-values span:nth-child(3){text-shadow:0 0 30px #f4945959}
+.card{border-color:#9b6a51}
+.math-step{border-left:3px solid var(--peach);box-shadow:none}
+.math-step .equation{font-variant-numeric:tabular-nums}
+#byte{width:fit-content;text-shadow:0 0 32px #f4945949}
+#byte-formula{width:fit-content;padding:.16em .55em;border:1px solid #9e6d55;border-radius:.45em;background:#29201a}
+.tab{background:#312821}.window{background:linear-gradient(90deg,#211b19 0 3.8em,#171719 3.8em)}
+.line.hot{background:#573925;box-shadow:inset 3px 0 var(--peach)}
+.strip span:last-child,button:hover,button[aria-current=true]{background:#4b3023}
+.rail span{background:linear-gradient(90deg,#ee8460,#ffdcb9);box-shadow:0 0 14px #ffab76}
+@media(max-height:515px){h1{font-size:3.3rem}}
+@media(prefers-reduced-motion:reduce){#stage::before,.hero-flow::after{transform:none}h2::after{transform:none}}
+
 </style>
 </head>
 <body>
@@ -135,21 +163,24 @@ const chips=samples.map(n=>{const s=document.createElement('span');s.textContent
 const positions = [...new Set([...starts,...[4.7,5.25,5.8,6.56,7.24,7.98],...codeSteps.map((_,i)=>8.8+i*.95)])].sort((a,b)=>a-b);
 const go = t => scrollTo({top:t*innerHeight,behavior:'instant'});
 const buttons=labels.map((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>go(starts[i]+(i===0?0:.3));nav.append(b);return b});
-let t=0,lastCode=-1,lastScene=-1,scheduled=false;
+let t=0,lastCode=-1,lastScene=-1,scheduled=false,lastTime=0;
 function text(id,value){const node=byId(id);if(node.textContent!==value)node.textContent=value}
 function advance(direction){
   const points=direction>0?positions:[...positions].reverse();
   const next=points.find(p=>(p-t)*direction>.19);
   go(next===undefined?(direction>0?duration:0):next);
 }
-function render(){
-  scheduled=false;t=clamp(scrollY/innerHeight,0,duration);
+function render(position){
+  t=position;
+  byId('stage').style.setProperty('--frame',t/duration);
+  byId('stage').style.setProperty('--intro',clamp(t/1.1));
   let selected=0;
   scenes.forEach((scene,i)=>{
     const from=starts[i],to=starts[i+1]??duration+1;
     const enter=i===0?1:smooth((t-from)/.24),leave=smooth((t-to+.24)/.24);
     const alpha=enter*(1-leave), shift=(1-enter)*19-leave*19;
     scene.style.opacity=alpha;
+    scene.style.setProperty('--underline',smooth((t-from)/.48));
     scene.style.visibility=alpha===0?'hidden':'visible';
     scene.style.transform=reduced.matches?'none':'translateY('+shift+'px)';
     if(t>=from||i===0)selected=i;
@@ -177,7 +208,7 @@ function render(){
     const cursor=clamp((t-8.8)/.95,0,codeSteps.length-1);
     const focus=Math.round(cursor);
     const left=Math.floor(cursor),right=Math.min(left+1,codeSteps.length-1);
-    const part=smooth((cursor-left-.18)/.64);
+    const part=smooth((cursor-left-.12)/.76);
     const center=i=>(codeSteps[i][0]+codeSteps[i][1])/2-1;
     const rowHeight=rows[0].offsetHeight;
     const mid=center(left)+(center(right)-center(left))*part;
@@ -196,7 +227,20 @@ function render(){
     }
   }
 }
-function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(render)}}
+function animate(now){
+  const target=clamp(scrollY/innerHeight,0,duration);
+  const dt=lastTime?clamp(now-lastTime,1,50):16;
+  lastTime=now;
+  const delta=target-t;
+  const arrived=reduced.matches||Math.abs(delta)<.002;
+  render(arrived?target:t+delta*(1-Math.exp(-dt/57)));
+  if(arrived){scheduled=false;lastTime=0}
+  else requestAnimationFrame(animate);
+}
+function schedule(){
+  if(scheduled)return;
+  scheduled=true;requestAnimationFrame(animate);
+}
 addEventListener('scroll',schedule,{passive:true});
 addEventListener('resize',schedule);
 reduced.addEventListener('change',schedule);
@@ -212,7 +256,7 @@ addEventListener('keydown',e=>{
   const direction=['ArrowDown','PageDown',' '].includes(e.key)?1:['ArrowUp','PageUp'].includes(e.key)?-1:0;
   if(direction){e.preventDefault();advance(e.shiftKey?-direction:direction)}
 });
-render();
+render(clamp(scrollY/innerHeight,0,duration));
 </script>
 </body>
 </html>
