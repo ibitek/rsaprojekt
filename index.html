@@ -89,6 +89,33 @@ h2::after{content:"";position:absolute;left:0;bottom:0;width:min(68%,7em);height
 @media(max-height:515px){h1{font-size:3.3rem}}
 @media(prefers-reduced-motion:reduce){#stage::before,.hero-flow::after{transform:none}h2::after{transform:none}}
 
+
+/* Czerń, miękka typografia i krótkie przejścia uruchamiane wejściem do sceny */
+:root{--bg:#000;--ink:#fff;--muted:#e1dedb;--accent:#ffbd99;--peach:#ffbd99}
+body{font-family:"Segoe UI",system-ui,sans-serif}
+#stage{background:#000}
+#stage::before,#stage::after,.hero-flow::after{display:none}
+h1,h2,.equation,.card strong,.note h3{font-family:"Segoe UI",system-ui,sans-serif;font-weight:550;letter-spacing:-.045em}
+.hero-flow,.math-step,.editor{background:#111;border-color:#47413e;box-shadow:none}
+.math-step{border-left-color:var(--accent)}
+#byte-formula,.tab{background:#181615}
+.window{background:linear-gradient(90deg,#191919 0 3.8em,#101010 3.8em)}
+.scene{visibility:hidden;opacity:0;transform:translateY(-7px);transition:opacity .13s ease,transform .13s ease,visibility 0s linear .13s}
+.scene.on{visibility:visible;opacity:1;transform:none;transition:opacity .26s ease .15s,transform .32s cubic-bezier(.2,.65,.3,1) .15s,visibility 0s linear .15s}
+@starting-style{.scene.on{opacity:0;transform:translateY(9px)}}
+h2::after{transform:scaleX(0)}
+.scene.on h2::after{animation:draw-underline .48s cubic-bezier(.22,.65,.28,1) .23s both}
+@keyframes draw-underline{to{transform:scaleX(1)}}
+.math-step,.reveal{opacity:0;visibility:hidden;transform:translateX(14px);transition:opacity .24s ease,transform .36s cubic-bezier(.18,.66,.3,1),visibility 0s linear .24s}
+.math-step:nth-child(even){transform:translateX(-14px)}
+.math-step.shown,.reveal.shown{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+.strip span{opacity:0;transform:translateY(6px);transition:opacity .22s ease,transform .28s ease}
+.strip span.shown{opacity:1;transform:none}
+.lines{transition:transform .49s cubic-bezier(.24,.7,.25,1)}
+.note.swap,.example-update{animation:show-copy .28s ease-out both}
+@keyframes show-copy{from{opacity:.3;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.scene,.scene.on,.math-step,.reveal,.strip span,.lines{transition:none;transform:none}.scene.on h2::after,.note.swap,.example-update{animation:none;transform:none}}
+
 </style>
 </head>
 <body>
@@ -163,7 +190,7 @@ const chips=samples.map(n=>{const s=document.createElement('span');s.textContent
 const positions = [...new Set([...starts,...[4.7,5.25,5.8,6.56,7.24,7.98],...codeSteps.map((_,i)=>8.8+i*.95)])].sort((a,b)=>a-b);
 const go = t => scrollTo({top:t*innerHeight,behavior:'instant'});
 const buttons=labels.map((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>go(starts[i]+(i===0?0:.3));nav.append(b);return b});
-let t=0,lastCode=-1,lastScene=-1,scheduled=false,lastTime=0;
+let t=0,lastCode=-1,lastScene=-1,lastByte=-1,editorNeedsLayout=true,scheduled=false;
 function text(id,value){const node=byId(id);if(node.textContent!==value)node.textContent=value}
 function advance(direction){
   const points=direction>0?positions:[...positions].reverse();
@@ -172,19 +199,8 @@ function advance(direction){
 }
 function render(position){
   t=position;
-  byId('stage').style.setProperty('--frame',t/duration);
-  byId('stage').style.setProperty('--intro',clamp(t/1.1));
   let selected=0;
-  scenes.forEach((scene,i)=>{
-    const from=starts[i],to=starts[i+1]??duration+1;
-    const enter=i===0?1:smooth((t-from)/.24),leave=smooth((t-to+.24)/.24);
-    const alpha=enter*(1-leave), shift=(1-enter)*19-leave*19;
-    scene.style.opacity=alpha;
-    scene.style.setProperty('--underline',smooth((t-from)/.48));
-    scene.style.visibility=alpha===0?'hidden':'visible';
-    scene.style.transform=reduced.matches?'none':'translateY('+shift+'px)';
-    if(t>=from||i===0)selected=i;
-  });
+  starts.forEach((from,i)=>{if(t+.001>=from)selected=i});
   if(selected!==lastScene){
     scenes.forEach((s,i)=>{s.classList.toggle('on',i===selected);s.setAttribute('aria-hidden',i!==selected)});
     buttons.forEach((b,i)=>b.setAttribute('aria-current',i===selected));
@@ -192,58 +208,57 @@ function render(position){
   }
   byId('bar').style.transform='scaleX('+t/duration+')';
   text('status',String(selected+1).padStart(2,'0')+' / '+scenes.length+' · '+labels[selected]);
-  const factor=smooth((t-3.10)/.48);
-  document.querySelector('.reveal').style.opacity=factor;
-  chips.forEach((chip,i)=>{chip.style.opacity=.13+.87*smooth((t-2.76-i*.037)/.26)});
+  document.querySelector('.reveal').classList.toggle('shown',t>=3.12);
+  chips.forEach((chip,i)=>chip.classList.toggle('shown',t>=2.78+i*.042));
   const byteIndex=t<6.94?0:t<7.66?1:2;
-  document.querySelectorAll('.math-step').forEach((row,i)=>{
-    const progress=smooth((t-Number(row.dataset.cue))/.29);
-    const opacity=reduced.matches?Number(progress>0):progress;
-    row.style.opacity=opacity;
-    row.style.visibility=opacity>0?'visible':'hidden';
-    row.style.transform=reduced.matches?'none':'translateX('+((i%2===0?1:-1)*(1-progress)*36)+'px)';
+  document.querySelectorAll('.math-step').forEach(row=>{
+    row.classList.toggle('shown',t>=Number(row.dataset.cue));
   });
-  ['byte','byte-formula','byte-note'].forEach((id,i)=>text(id,bytes[byteIndex][i]));
+  if(byteIndex!==lastByte){
+    ['byte','byte-formula','byte-note'].forEach((id,i)=>{
+      text(id,bytes[byteIndex][i]);
+      const element=byId(id);
+      element.classList.remove('example-update');
+      void element.offsetWidth;
+      element.classList.add('example-update');
+    });
+    lastByte=byteIndex;
+  }
   if(t>=8.15&&t<=15.55){
-    const cursor=clamp((t-8.8)/.95,0,codeSteps.length-1);
-    const focus=Math.round(cursor);
-    const left=Math.floor(cursor),right=Math.min(left+1,codeSteps.length-1);
-    const part=smooth((cursor-left-.12)/.76);
-    const center=i=>(codeSteps[i][0]+codeSteps[i][1])/2-1;
-    const rowHeight=rows[0].offsetHeight;
-    const mid=center(left)+(center(right)-center(left))*part;
-    const windowHeight=document.querySelector('.window').clientHeight;
-    const focusedLines=codeSteps[focus][1]-codeSteps[focus][0]+1;
-    const maxZoom=(windowHeight-20)/(focusedLines*rowHeight);
-    const zoom=Math.min(maxZoom,reduced.matches?1:1.03+.19*Math.pow(1-Math.abs(cursor-focus)*2,2));
-    const top=Math.max(0,(mid+.5)*rowHeight*zoom-windowHeight*.5);
-    byId('lines').style.transform='translateY('+(-top)+'px) scale('+zoom+')';
-    document.querySelector('.note').style.opacity=reduced.matches?1:.35+.65*smooth((.5-Math.abs(cursor-focus))/.34);
+    const focus=Math.round(clamp((t-8.8)/.95,0,codeSteps.length-1));
+    if(focus!==lastCode||editorNeedsLayout){
+      const [first,last]=codeSteps[focus];
+      const rowHeight=rows[0].offsetHeight;
+      const windowHeight=document.querySelector('.window').clientHeight;
+      const maxZoom=(windowHeight-20)/((last-first+1)*rowHeight);
+      const zoom=Math.min(maxZoom,reduced.matches?1:1.22);
+      const top=Math.max(0,((first+last-1)/2)*rowHeight*zoom-windowHeight*.5);
+      byId('lines').style.transform='translateY('+(-top)+'px) scale('+zoom+')';
+      editorNeedsLayout=false;
+    }
     if(focus!==lastCode){
       const [a,b,title,note]=codeSteps[focus];
       rows.forEach((row,i)=>row.classList.toggle('hot',i+1>=a&&i+1<=b));
       text('editor-range',a+'–'+b);text('code-id','Linie '+a+'–'+b);
       text('code-title',title);text('code-note',note);lastCode=focus;
+      const caption=document.querySelector('.note');
+      caption.classList.remove('swap');void caption.offsetWidth;caption.classList.add('swap');
     }
   }
 }
-function animate(now){
+function animate(){
   const target=clamp(scrollY/innerHeight,0,duration);
-  const dt=lastTime?clamp(now-lastTime,1,50):16;
-  lastTime=now;
-  const delta=target-t;
-  const arrived=reduced.matches||Math.abs(delta)<.002;
-  render(arrived?target:t+delta*(1-Math.exp(-dt/57)));
-  if(arrived){scheduled=false;lastTime=0}
-  else requestAnimationFrame(animate);
+  scheduled=false;
+  render(target);
 }
 function schedule(){
   if(scheduled)return;
   scheduled=true;requestAnimationFrame(animate);
 }
 addEventListener('scroll',schedule,{passive:true});
-addEventListener('resize',schedule);
-reduced.addEventListener('change',schedule);
+function layoutChanged(){editorNeedsLayout=true;schedule()}
+addEventListener('resize',layoutChanged);
+reduced.addEventListener('change',layoutChanged);
 byId('prev').onclick=()=>advance(-1);
 byId('next').onclick=()=>advance(1);
 byId('full').onclick=async()=>{
