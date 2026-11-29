@@ -111,7 +111,10 @@ h2::after{transform:scaleX(0)}
 .math-step.shown,.reveal.shown{visibility:visible;opacity:1;transform:none;transition-delay:0s}
 .strip span{opacity:0;transform:translateY(6px);transition:opacity .22s ease,transform .28s ease}
 .strip span.shown{opacity:1;transform:none}
-.lines{transition:transform .49s cubic-bezier(.24,.7,.25,1)}
+.code-scene .window{height:clamp(150px,51dvh,565px)}
+.code-scene .lines{transition:none}
+@media(max-width:680px){.code-scene .window{height:34dvh}}
+@media(max-height:515px){.code-scene .window{height:37dvh}}
 .note.swap,.example-update{animation:show-copy .28s ease-out both}
 @keyframes show-copy{from{opacity:.3;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.scene,.scene.on,.math-step,.reveal,.strip span,.lines{transition:none;transform:none}.scene.on h2::after,.note.swap,.example-update{animation:none;transform:none}}
@@ -190,7 +193,7 @@ const chips=samples.map(n=>{const s=document.createElement('span');s.textContent
 const positions = [...new Set([...starts,...[4.7,5.25,5.8,6.56,7.24,7.98],...codeSteps.map((_,i)=>8.8+i*.95)])].sort((a,b)=>a-b);
 const go = t => scrollTo({top:t*innerHeight,behavior:'instant'});
 const buttons=labels.map((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>go(starts[i]+(i===0?0:.3));nav.append(b);return b});
-let t=0,lastCode=-1,lastScene=-1,lastByte=-1,editorNeedsLayout=true,scheduled=false;
+let t=0,lastCode=-1,lastScene=-1,lastByte=-1,scheduled=false;
 function text(id,value){const node=byId(id);if(node.textContent!==value)node.textContent=value}
 function advance(direction){
   const points=direction>0?positions:[...positions].reverse();
@@ -225,17 +228,22 @@ function render(position){
     lastByte=byteIndex;
   }
   if(t>=8.15&&t<=15.55){
-    const focus=Math.round(clamp((t-8.8)/.95,0,codeSteps.length-1));
-    if(focus!==lastCode||editorNeedsLayout){
-      const [first,last]=codeSteps[focus];
-      const rowHeight=rows[0].offsetHeight;
-      const windowHeight=document.querySelector('.window').clientHeight;
-      const maxZoom=(windowHeight-20)/((last-first+1)*rowHeight);
-      const zoom=Math.min(maxZoom,reduced.matches?1:1.22);
-      const top=Math.max(0,((first+last-1)/2)*rowHeight*zoom-windowHeight*.5);
-      byId('lines').style.transform='translateY('+(-top)+'px) scale('+zoom+')';
-      editorNeedsLayout=false;
-    }
+    const cursor=clamp((t-8.8)/.95,0,codeSteps.length-1);
+    const focus=Math.round(cursor);
+    const from=Math.floor(cursor);
+    const to=Math.min(from+1,codeSteps.length-1);
+    const mix=smooth(cursor-from);
+    const center=i=>(codeSteps[i][0]+codeSteps[i][1]-1)/2;
+    const rowHeight=rows[0].offsetHeight;
+    const windowHeight=document.querySelector('.window').clientHeight;
+    const lineCount=i=>codeSteps[i][1]-codeSteps[i][0]+1;
+    const visibleLines=lineCount(from)+(lineCount(to)-lineCount(from))*mix;
+    const maxZoom=(windowHeight-18)/(visibleLines*rowHeight);
+    const desiredZoom=reduced.matches?1:1.08+.25*(1-2*Math.abs(cursor-focus))**2;
+    const zoom=Math.min(maxZoom,desiredZoom);
+    const middle=center(from)+(center(to)-center(from))*mix;
+    const top=Math.max(0,middle*rowHeight*zoom-windowHeight*.5);
+    byId('lines').style.transform='translateY('+(-top)+'px) scale('+zoom+')';
     if(focus!==lastCode){
       const [a,b,title,note]=codeSteps[focus];
       rows.forEach((row,i)=>row.classList.toggle('hot',i+1>=a&&i+1<=b));
@@ -256,9 +264,8 @@ function schedule(){
   scheduled=true;requestAnimationFrame(animate);
 }
 addEventListener('scroll',schedule,{passive:true});
-function layoutChanged(){editorNeedsLayout=true;schedule()}
-addEventListener('resize',layoutChanged);
-reduced.addEventListener('change',layoutChanged);
+addEventListener('resize',schedule);
+reduced.addEventListener('change',schedule);
 byId('prev').onclick=()=>advance(-1);
 byId('next').onclick=()=>advance(1);
 byId('full').onclick=async()=>{
