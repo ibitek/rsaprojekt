@@ -161,11 +161,8 @@ h2::after{transform:scaleX(0)}
 const source = "#include \u003cfstream\u003e\r\n#include \u003ciostream\u003e\r\n#include \u003csstream\u003e\r\n#include \u003cstring\u003e\r\n#ifdef _WIN32\r\n#include \u003cwindows.h\u003e\r\n#endif\r\n\r\nusing namespace std;\r\n\r\nconst int MODUL = 3233;\r\nconst int PUBLICZNY = 7;\r\nconst int PRYWATNY = 1783;\r\nconst int LIMIT_TEKSTU = 10000;\r\nconst int LIMIT_SZYFRU = LIMIT_TEKSTU * 5; // Cztery cyfry i spacja na bajt.\r\n\r\nint liczba(const char* pytanie, int minimum, int maksimum)\r\n{\r\n    cout \u003c\u003c pytanie;\r\n    string tekst;\r\n    if (!getline(cin, tekst) || tekst.size() \u003e 31)\r\n        return -1;\r\n\r\n    istringstream wejscie(tekst);\r\n    int wartosc;\r\n    if (!(wejscie \u003e\u003e wartosc) || !wejscie.eof() || wartosc \u003c minimum || wartosc \u003e maksimum)\r\n        return -1;\r\n    return wartosc;\r\n}\r\n\r\n// Po każdym mnożeniu bierzemy resztę, żeby liczby pozostały małe.\r\nint RSA(int podstawa, int wykladnik)\r\n{\r\n    int wynik = 1;\r\n    for (; wykladnik \u003e 0; wykladnik /= 2) {\r\n        if (wykladnik % 2 == 1)\r\n            wynik = wynik * podstawa % MODUL;\r\n        podstawa = podstawa * podstawa % MODUL;\r\n    }\r\n    return wynik;\r\n}\r\n\r\nstring nazwaPliku(const char* pytanie, const char* domyslna)\r\n{\r\n    cout \u003c\u003c pytanie \u003c\u003c \u0022 [Enter = \u0022 \u003c\u003c domyslna \u003c\u003c \u0022]: \u0022;\r\n    string nazwa;\r\n    getline(cin, nazwa);\r\n    return nazwa.empty() ? domyslna : nazwa;\r\n}\r\n\r\nstring pobierzDane(bool szyfrowanie)\r\n{\r\n    const int limit = szyfrowanie ? LIMIT_TEKSTU : LIMIT_SZYFRU;\r\n    int zrodlo = liczba(\u0022Dane: 1 - klawiatura, 2 - plik: \u0022, 1, 2);\r\n    if (zrodlo == 1) {\r\n        cout \u003c\u003c \u0022Wpisz dane w jednym wierszu: \u0022;\r\n        string dane;\r\n        if (getline(cin, dane) \u0026\u0026 dane.size() \u003c= static_cast\u003csize_t\u003e(limit))\r\n            return dane;\r\n        return {};\r\n    }\r\n    if (zrodlo != 2)\r\n        return {};\r\n\r\n    string nazwa = nazwaPliku(\u0022Nazwa pliku\u0022, szyfrowanie ? \u0022dane.txt\u0022 : \u0022wynik.txt\u0022);\r\n    if (!cin || nazwa.size() \u003e 255)\r\n        return {};\r\n\r\n    // Tryb binarny zachowuje wszystkie bajty, w tym końce wierszy.\r\n    ifstream plik(nazwa, ios::binary);\r\n    if (!plik) {\r\n        cout \u003c\u003c \u0022Nie mozna otworzyc wskazanego pliku.\\n\u0022;\r\n        return {};\r\n    }\r\n    string dane(limit + 1, \u0027\\0\u0027);\r\n    plik.read(\u0026dane[0], dane.size());\r\n    if (plik.bad() || plik.gcount() \u003e limit)\r\n        return {};\r\n    dane.resize(plik.gcount());\r\n    return dane;\r\n}\r\n\r\nstring szyfruj(const string\u0026 dane)\r\n{\r\n    string wynik;\r\n    for (unsigned char bajt : dane)\r\n        wynik += to_string(RSA(bajt, PUBLICZNY)) + \u0027 \u0027;\r\n    return wynik;\r\n}\r\n\r\nstring odszyfruj(const string\u0026 dane)\r\n{\r\n    istringstream szyfr(dane);\r\n    string liczba, wynik;\r\n    // Szyfrogram zawiera liczby dziesiętne oddzielone białymi znakami.\r\n    while (szyfr \u003e\u003e liczba) {\r\n        int blok = 0;\r\n        for (char cyfra : liczba) {\r\n            if (cyfra \u003c \u00270\u0027 || cyfra \u003e \u00279\u0027)\r\n                return {};\r\n            blok = blok * 10 + (cyfra - \u00270\u0027);\r\n            if (blok \u003e= MODUL)\r\n                return {};\r\n        }\r\n        int bajt = RSA(blok, PRYWATNY);\r\n        if (bajt \u003e 255)\r\n            return {};\r\n        wynik += static_cast\u003cchar\u003e(bajt);\r\n    }\r\n    return wynik;\r\n}\r\n\r\nvoid zapisz(const string\u0026 wynik, bool szyfrowanie)\r\n{\r\n    string nazwa = nazwaPliku(\u0022Plik wynikowy\u0022, szyfrowanie ? \u0022wynik.txt\u0022 : \u0022odszyfrowane.txt\u0022);\r\n    if (nazwa.size() \u003e 255) {\r\n        cout \u003c\u003c \u0022Zbyt dluga nazwa.\\n\u0022;\r\n        return;\r\n    }\r\n\r\n    if (ifstream(nazwa, ios::binary) \u0026\u0026\r\n        liczba(\u0022Plik istnieje. Nadpisac? 1 - tak, 0 - nie: \u0022, 0, 1) != 1) {\r\n        cout \u003c\u003c \u0022Anulowano zapis.\\n\u0022;\r\n        return;\r\n    }\r\n    ofstream plik(nazwa, ios::binary);\r\n    if (!plik) {\r\n        cout \u003c\u003c \u0022Nie mozna utworzyc pliku.\\n\u0022;\r\n        return;\r\n    }\r\n    plik \u003c\u003c wynik;\r\n    plik.close();\r\n    if (plik)\r\n        cout \u003c\u003c \u0022Zapisano: \u0022 \u003c\u003c nazwa \u003c\u003c \u0027\\n\u0027;\r\n    else\r\n        cout \u003c\u003c \u0022Blad zapisu pliku.\\n\u0022;\r\n}\r\n\r\nint main()\r\n{\r\n#ifdef _WIN32\r\n    SetConsoleCP(CP_UTF8);\r\n    SetConsoleOutputCP(CP_UTF8);\r\n\r\n    // Ścieżki względne zaczynają się w folderze programu.\r\n    wchar_t bufor[32768];\r\n    unsigned dlugosc = GetModuleFileNameW(nullptr, bufor, 32768);\r\n    if (dlugosc \u003e 0 \u0026\u0026 dlugosc \u003c 32768) {\r\n        wstring sciezka(bufor, dlugosc);\r\n        size_t separator = sciezka.find_last_of(L\u0027\\\\\u0027);\r\n        if (separator != wstring::npos) {\r\n            sciezka.resize(separator + 1);\r\n            SetCurrentDirectoryW(sciezka.c_str());\r\n        }\r\n    }\r\n#endif\r\n\r\n    cout \u003c\u003c \u0022RSA - szyfrowanie wiadomosci\\n\u0022;\r\n    cout \u003c\u003c \u0022Program korzysta z gotowej, szkolnej pary kluczy RSA.\\n\u0022;\r\n    while (true) {\r\n        int opcja = liczba(\u0022\\n1 - szyfruj\\n2 - odszyfruj\\n3 - pokaz klucze\\n0 - koniec\\nWybor: \u0022, 0, 3);\r\n        if (opcja == 0 || !cin)\r\n            break;\r\n        if (opcja \u003c 0) {\r\n            cout \u003c\u003c \u0022Wybierz opcje 0-3.\\n\u0022;\r\n            continue;\r\n        }\r\n        if (opcja == 3) {\r\n            cout \u003c\u003c \u0022Publiczny (n, e): \u0022 \u003c\u003c MODUL \u003c\u003c \u0027 \u0027 \u003c\u003c PUBLICZNY \u003c\u003c \u0027\\n\u0027;\r\n            cout \u003c\u003c \u0022Prywatny (n, d): \u0022 \u003c\u003c MODUL \u003c\u003c \u0027 \u0027 \u003c\u003c PRYWATNY \u003c\u003c \u0027\\n\u0027;\r\n            continue;\r\n        }\r\n\r\n        bool szyfrowanie = opcja == 1;\r\n        string dane = pobierzDane(szyfrowanie);\r\n        if (dane.empty()) {\r\n            cout \u003c\u003c \u0022Sprawdz zrodlo, zawartosc i rozmiar danych.\\n\u0022;\r\n            continue;\r\n        }\r\n\r\n        string wynik = szyfrowanie ? szyfruj(dane) : odszyfruj(dane);\r\n        if (wynik.empty()) {\r\n            cout \u003c\u003c \u0022Bledny szyfrogram.\\n\u0022;\r\n            continue;\r\n        }\r\n        zapisz(wynik, szyfrowanie);\r\n    }\r\n}\r\n\n// Biblioteki i pochodzenie kodu\n// fstream, iostream, sstream i string: biblioteka standardowa C++.\n// windows.h: API Microsoft Windows, używane tylko przy kompilacji dla Windowsa.\n// EXE zbudowano przez Zig 0.15.2 z LLVM libc++ (Apache-2.0 z LLVM Exceptions)\n// oraz składnikami runtime MinGW-w64. Informacje licencyjne są w folderze licencje.\n// Wzorem funkcji RSA był RSAszyfrtekst.cpp omawiany na lekcji.\r\n";
 const byId = id => document.getElementById(id);
 const scenes = [...document.querySelectorAll('.scene')];
-const starts = [0,1.1,2.55,4.15,6.15,8.35,19.95];
 const labels = ['Wstęp','Zastosowania','Bezpieczeństwo','Matematyka','Przykład','Kod','Finał'];
-const duration = 20.75;
 const track = byId('track');
-track.style.setProperty('--length',duration * 100);
 const clamp = (x,lo=0,hi=1) => Math.max(lo,Math.min(hi,x));
 const smooth = x => {x=clamp(x);return x*x*(3-2*x)};
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -184,6 +181,16 @@ const codeSteps = [
  [126,132,'Zapis wyniku','Tutaj program zapisuje wynik. Jeśli wybrany plik już istnieje, program wcześniej pyta o zgodę na zastąpienie jego treści.'],
  [174,186,'Przebieg programu','Tu widać cały przebieg: pobierz dane, zaszyfruj lub odszyfruj, a potem zapisz wynik.']
 ];
+
+// Odległości przewijania w wysokościach ekranu.
+const codeStart = 8.35;
+const holdDistance = 1.65;
+const transitionDistance = 0.85;
+const stepDistance = holdDistance + transitionDistance;
+const codeEnd = codeStart + (codeSteps.length - 1) * stepDistance + holdDistance;
+const starts = [0,1.1,2.55,4.15,6.15,codeStart,codeEnd];
+const duration = codeEnd + 0.8;
+track.style.setProperty('--length',duration * 100);
 
 const bytes = [
  ['A → 65','Znak jako liczba','Komputer zapisuje wielką literę A jako liczbę 65. Od tej liczby zaczynamy.'],
@@ -210,7 +217,7 @@ const rows = source.trimEnd().split(/\r?\n/).map((line,i)=>{
 });
 const samples=[2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53];
 const chips=samples.map(n=>{const s=document.createElement('span');s.textContent=n;byId('trial').append(s);return s});
-const positions = [...new Set([...starts,...[4.7,5.25,5.8,6.56,7.24,7.98],...codeSteps.map((_,i)=>8.8+i*.95)])].sort((a,b)=>a-b);
+const positions = [...new Set([...starts,...[4.7,5.25,5.8,6.56,7.24,7.98],...codeSteps.map((_,i)=>codeStart+i*stepDistance)])].sort((a,b)=>a-b);
 const go = t => scrollTo({top:t*innerHeight,behavior:'instant'});
 const buttons=labels.map((label,i)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>go(starts[i]+(i===0?0:.3));nav.append(b);return b});
 let t=0,lastCode=-1,lastScene=-1,lastByte=-1,scheduled=false;
@@ -247,12 +254,15 @@ function render(position){
     });
     lastByte=byteIndex;
   }
-  if(t>=8.15&&t<=20.3){
-    const cursor=clamp((t-8.8)/.95,0,codeSteps.length-1);
+  if(selected===5){
+    const distance = Math.max(0, t-codeStart);
+    const step = Math.min(Math.floor(distance/stepDistance), codeSteps.length-1);
+    const progress = clamp((distance-step*stepDistance-holdDistance)/transitionDistance);
+    const cursor = Math.min(step+smooth(progress), codeSteps.length-1);
     const focus=Math.round(cursor);
     const from=Math.floor(cursor);
     const to=Math.min(from+1,codeSteps.length-1);
-    const mix=smooth(cursor-from);
+    const mix=cursor-from;
     const bounds=i=>{
       const first=rows[codeSteps[i][0]-1];
       const last=rows[codeSteps[i][1]-1];
@@ -264,7 +274,7 @@ function render(position){
     const topEdge=fromTop+(toTop-fromTop)*mix;
     const bottomEdge=fromBottom+(toBottom-fromBottom)*mix;
     const maxZoom=(windowHeight-18)/(bottomEdge-topEdge);
-    const desiredZoom=reduced.matches?1:1.08+.25*(1-2*Math.abs(cursor-focus))**2;
+    const desiredZoom=reduced.matches?1:1.33-.25*Math.sin(Math.PI*mix)**2;
     const zoom=Math.min(maxZoom,desiredZoom);
     const middle=(topEdge+bottomEdge)/2;
     const top=Math.max(0,middle*zoom-windowHeight*.5);
